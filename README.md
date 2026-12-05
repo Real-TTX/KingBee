@@ -112,7 +112,7 @@ Fliegt eine Hornisse in deinen Stock, ist das nicht zu übersehen: roter Bildsch
 King Bee ist ein **Plugin von [MatGame](https://github.com/Real-TTX/MatGame)**, dem Master der Mat-Spiele. MatGame ist eine Docker-App mit
 Portal, Konten (oder Gast), Verwaltung und allen Spielen. Ein eigenes King-Bee-Image gibt es nicht mehr.
 
-- **Im Browser:** Auf dem Master unter `/kingbee/` spielen, etwa `https://games.matthix.de/kingbee/`. Schwarm-Kampf, Solo und Puzzle laufen
+- **Im Browser:** Auf dem Master unter `/kingbee/` spielen, etwa auf [dem öffentlichen MatGame-Server](https://games.rltx.de/kingbee/). Schwarm-Kampf, Solo und Puzzle laufen
   komplett im Browser. Für **Online** meldest du dich mit deinem MatGame-Konto an oder spielst als Gast.
 - **In der App** (MatGame-Hülle für Windows, später iOS/Android): Alles außer Online geht ohne Netz. Unter **Online → Server** ist die
   Standard-Adresse eingetragen; du kannst jede andere MatGame-Instanz eintragen und testen oder **Offline spielen** wählen.
