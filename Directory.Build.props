@@ -29,7 +29,7 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
 
     <!-- The master the app shell offers first (MatGame; changeable in the game). -->
-    <MatGameDefaultServer>https://games.rltx.de</MatGameDefaultServer>
+    <MatGameDefaultServer>https://games.matcloud.info</MatGameDefaultServer>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Channel)' == 'release'">
