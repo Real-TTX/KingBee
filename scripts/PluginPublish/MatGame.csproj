@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- Generate ASP.NET Core's publish manifests without compiling the production host or other games. -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../server/KingBee.Module/KingBee.Module.csproj" />
+  </ItemGroup>
+</Project>

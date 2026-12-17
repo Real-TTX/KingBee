@@ -23,8 +23,9 @@ reference to the sibling repository, JS copied into `src/matgame`).
 - Run: `./scripts/redeploy.ps1` rebuilds and starts the local MatGame stack (`../MatGame/scripts/redeploy.ps1`): http://localhost:2770/kingbee/.
   `npm run dev` serves the client with hot reload at http://localhost:5173/kingbee/ and proxies `/kingbee/hub`, `/kingbee/api`, `/api/matgame` to that stack.
 - Other tools: `node tools/sim-battle.mjs normal` (AI vs AI balancing), `node tools/gen-puzzle.mjs …` (puzzle search).
-- CI (`.github/workflows/build.yml`): checks out KingBee and MatGame side by side, runs verify, the lockstep test, both builds, then sends
-  `repository_dispatch` (`game-updated`) to Real-TTX/MatGame when the secret `MATGAME_DISPATCH_TOKEN` is set. MatGame builds the image with every game.
+- CI (`.github/workflows/build.yml`): checks out KingBee and MatGame side by side, runs verify, the lockstep test, deploy tests and both builds.
+  Only a push to main publishes the verified KingBee package on `release-channel`. The host pulls it and layers it on the live production image.
+  See `scripts/deploy/README.md`. Only dev retains the optional MatGame nightly dispatch via `MATGAME_DISPATCH_TOKEN`.
   The job `windows` (push only) publishes the Windows app (`dotnet publish app/KingBee.App -c Release -r win-x64`: one self-installing `KingBee.exe`)
   and `kingbee-update.json` (version, channel, build number, SHA-256) into the rolling release `release-channel` (main) / `nightly-channel` (dev).
 - Windows app locally: `npm run build`, then `dotnet run --project app/KingBee.App` (a local build never offers to install or update;

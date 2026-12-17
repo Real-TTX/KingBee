@@ -1,7 +1,6 @@
 name: Build
 
-# King Bee is a MatGame plugin: this workflow checks the game (puzzles, maps, lockstep determinism), builds the client and the module next to
-# MatGame (the module references ../MatGame/src/MatGame.Sdk), and then tells MatGame to build its image with the new King Bee.
+# Only a main push publishes the standalone plugin package for the production updater.
 
 on:
   push:
@@ -11,13 +10,15 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
     name: Tests und Plugin
     runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.package.outputs.digest }}
     permissions:
       contents: read
     steps:
@@ -59,6 +60,12 @@ jobs:
         working-directory: KingBee
         run: node tools/test-lockstep.mjs
 
+      - name: Auslieferung prüfen
+        working-directory: KingBee
+        run: |
+          for file in scripts/deploy/*.sh scripts/package-plugin.sh; do bash -n "$file"; done
+          python3 -B -m unittest discover -s scripts/deploy
+
       - name: Client bauen (nach server/KingBee.Module/wwwroot)
         working-directory: KingBee
         env:
@@ -73,8 +80,26 @@ jobs:
         working-directory: KingBee
         run: dotnet build server/KingBee.Module -c Release -p:Channel=${{ github.ref_name == 'main' && 'release' || 'nightly' }} -p:BuildNumber=${{ github.run_number }}
 
-      - name: MatGame-Image anstoßen
-        if: github.event_name == 'push'
+      - name: Serverpaket bauen und prüfen
+        id: package
+        working-directory: KingBee
+        run: |
+          # Production previously used MatGame build 84. Start a separate sequence above it.
+          bash scripts/package-plugin.sh "$RUNNER_TEMP/plugin" "$((100 + GITHUB_RUN_NUMBER))"
+          tar -czf ../kingbee-plugin.tar.gz -C "$RUNNER_TEMP/plugin" .
+          echo "digest=$(sha256sum ../kingbee-plugin.tar.gz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: kingbee-plugin
+          path: kingbee-plugin.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+      - name: Nightly-Image anstoßen
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
         env:
           TOKEN: ${{ secrets.MATGAME_DISPATCH_TOKEN }}
         run: |
@@ -82,6 +107,27 @@ jobs:
           curl -fsS -X POST https://api.github.com/repos/Real-TTX/MatGame/dispatches \
             -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
             -d "{\"event_type\":\"game-updated\",\"client_payload\":{\"game\":\"kingbee\",\"branch\":\"${{ github.ref_name }}\",\"sha\":\"${{ github.sha }}\"}}"
+
+  publish:
+    name: Serverpaket
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: kingbee-plugin
+      # The updater reads this successful step's name from the main push run, independently of the mutable release asset.
+      - name: SHA256 ${{ needs.build.outputs.digest }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          echo "$DIGEST  kingbee-plugin.tar.gz" | sha256sum --check
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release upload release-channel kingbee-plugin.tar.gz --repo "$GITHUB_REPOSITORY" --clobber
 
   # The Windows app (MatGame shell + the built client): one self-installing KingBee.exe and its manifest in the rolling release of the channel
   # (release-channel from main, nightly-channel from dev); installed apps find it there and update themselves (MatGame.Shell.Updater).

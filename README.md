@@ -172,7 +172,11 @@ node tools/sim-battle.mjs normal        # KI gegen KI auf allen Karten (Balancin
 node tools/gen-puzzle.mjs 12 40 5 2 3   # sucht knifflige Startaufstellungen für ein Puzzle
 ```
 
-Die GitHub Action führt Verifier, Lockstep-Test und beide Builds aus (Client und Plugin neben MatGame) und stößt danach den Image-Build von MatGame an.
+Bei einem Push auf `main` prüft GitHub Actions die Karten, die Puzzles, die Lockstep-Simulation und das Release-Paket.
+Der Server übernimmt anschließend nur das KingBee-Modul und seine Webdateien in das aktuell laufende MatGame-Image.
+Er testet den neuen Stand isoliert und wartet vor dem Wechsel des gemeinsamen Webdienstes auf eine Spielpause.
+Die [KingBee-API](https://games.matcloud.info/kingbee/api/info) zeigt die ausgelieferte Spielversion.
+Die Versionsnummer des MatGame-Hosts bleibt dabei gleich. [Betrieb und Rückweg](scripts/deploy/README.md)
 
 ## Projektaufbau
 
