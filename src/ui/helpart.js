@@ -4,13 +4,12 @@
 import * as THREE from 'three';
 import { DX, DY, N, E, S, W, PLAYER_COLORS } from '../game/constants.js';
 import {
-  beeGeometry, hornetGeometry, queenGeometry, wingGeometry, wingMaterial,
+  BEE_TINT, beeGeometry, hornetGeometry, queenGeometry, wingGeometry, wingMaterial,
   creatureMaterial, makeHive, makeFlower, arrowGeometry,
 } from '../render/models.js';
 
 const IMG_W = 400;
 const IMG_H = 300;
-const TINT = { normal: '#ffffff', gold: '#ffe066', pollen: '#ff9ad8' };
 const dirYaw = (d) => Math.atan2(DX[d], DY[d]);
 const arrowYaw = (d) => -d * Math.PI / 2;
 
@@ -104,7 +103,7 @@ class Diorama {
   }
 
   bee(x, y, dir, variant = 'normal', lift = 0.18) {
-    return this.add(this.creature(this.k.bee, this.k.wing, { scale: 1.25, tint: TINT[variant] }), x, y, dirYaw(dir), lift);
+    return this.add(this.creature(this.k.bee, this.k.wing, { scale: 1.25, tint: BEE_TINT[variant] }), x, y, dirYaw(dir), lift);
   }
 
   hornet(x, y, dir, lift = 0.25) {

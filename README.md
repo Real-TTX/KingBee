@@ -14,7 +14,7 @@ Ist dein Stock voll, **schlüpft die neue Königin**.
 ![SignalR](https://img.shields.io/badge/Multiplayer-SignalR-ffb000)
 ![MatGame](https://img.shields.io/badge/Plugin-MatGame-6d28d9)
 
-<img src="docs/images/battle.png" alt="Schwarm-Kampf gegen drei KI-Gegner" width="900">
+<img src="docs/images/battle.webp" alt="Schwarm-Kampf gegen drei KI-Gegner" width="900">
 
 </div>
 
@@ -28,11 +28,11 @@ Wer die meisten Bienen in seinen Stock lotst, gewinnt. Wer eine Hornisse in den 
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/menu.png" alt="Hauptmenü"></td>
+<td width="50%"><img src="docs/images/menu.webp" alt="Hauptmenü"></td>
 <td width="50%"><img src="docs/images/queen.png" alt="Die Königin schlüpft"></td>
 </tr>
 <tr>
-<td align="center"><b>Hauptmenü</b>: die KI spielt im Hintergrund schon mal vor</td>
+<td align="center"><b>Hauptmenü</b> mit der Bienenkönigin auf der Blumenwiese</td>
 <td align="center"><b>Sieg</b>: die neue Königin schlüpft aus deinem Stock</td>
 </tr>
 <tr>
@@ -98,13 +98,13 @@ Fliegt eine Hornisse in deinen Stock, ist das nicht zu übersehen: roter Bildsch
 |---|---|---|
 | Pfeil legen | Feld anvisieren + <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> oder Pfeiltasten, oder ziehen | Über das Feld in die Richtung wischen (mit Vorschau) |
 | Pfeil drehen | Klick auf eigenen Pfeil | Tippen |
-| Pfeil entfernen | Rechtsklick | – |
+| Pfeil entfernen | Rechtsklick | Eigenen Pfeil kurz gedrückt halten |
 | Puzzle starten / stoppen | <kbd>Leertaste</kbd> | Button |
 | Pause / Ton | <kbd>Esc</kbd> / <kbd>M</kbd> | Buttons |
 
 <div align="center">
-<img src="docs/images/mobile.png" alt="King Bee auf dem Handy" width="260">
-<br><sub>Auf dem Handy im Hochformat dreht sich das Brett, damit die Felder groß genug zum Wischen sind</sub>
+<img src="docs/images/mobile.webp" alt="King Bee auf dem Handy" width="260">
+<br><sub>Im Hochformat dreht sich das Brett. Beim Wischen siehst du die Pfeilrichtung über deinem Finger.</sub>
 </div>
 
 ## King Bee in MatGame

@@ -21,7 +21,7 @@ const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const DT = 1 / TICK_RATE;
 
-const view = new View($('#stage'));
+let view = null;
 
 // ============================================================ persistence
 
@@ -39,44 +39,36 @@ const touchDevice = window.matchMedia('(pointer: coarse)').matches;
 
 $('#favicon').href = `data:image/svg+xml,${encodeURIComponent(beeMarkSVG())}`;
 $('.menu-logo').innerHTML = logoSVG();
-$('#menu .drip').innerHTML = dripSVG();
-$('#menu .pollen').innerHTML = Array.from({ length: 28 }, () => {
-  const s = 4 + Math.random() * 9;
+$('#menu .pollen').innerHTML = Array.from({ length: 18 }, () => {
+  const s = 2 + Math.random() * 4;
   return `<i style="left:${Math.random() * 100}%;--s:${s}px;--d:${9 + Math.random() * 12}s;--delay:${-Math.random() * 20}s;--dx:${(Math.random() - 0.5) * 160}px"></i>`;
 }).join('');
 hydrateIcons();
 
-/** Honey dripping from the top edge of the main menu. */
-function dripSVG() {
-  const W = 1600;
-  let d = `M0 0 H${W} V30`;
-  let x = W;
-  let seed = 7;
-  const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
-  while (x > 0) {
-    const gap = 40 + rnd() * 110;
-    const w = 12 + rnd() * 16;
-    const len = 18 + rnd() * 62;
-    const cx = x - gap;
-    if (cx - w < 0) break;
-    d += ` L${cx + w} 30 C${cx + w * 0.35} 32 ${cx + w * 0.95} ${30 + len} ${cx} ${30 + len}`;
-    d += ` C${cx - w * 0.95} ${30 + len} ${cx - w * 0.35} 32 ${cx - w} 30`;
-    x = cx - w;
-  }
-  d += ' L0 30 Z';
-  return `<svg viewBox="0 0 ${W} 110" preserveAspectRatio="xMidYMin slice">
-    <defs><linearGradient id="dripg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#f29200"/><stop offset=".5" stop-color="#ffb800"/><stop offset="1" stop-color="#ffd54a"/>
-    </linearGradient></defs>
-    <path d="${d}" fill="url(#dripg)" stroke="#8a4a00" stroke-width="3"/>
-    <path d="M0 12 H${W}" stroke="#fff3b0" stroke-width="4" stroke-opacity=".55"/>
-  </svg>`;
+document.addEventListener('click', (e) => {
+  if (e.target.closest('button:enabled:not(#mute-btn, #menu-mute, #pz-start)')) audio.ui();
+}, true);
+
+// Keep controls within the visible part of a sheet when the software keyboard opens.
+function fitKeyboard() {
+  const vp = window.visualViewport;
+  const typing = document.activeElement instanceof HTMLInputElement && vp?.scale === 1;
+  document.documentElement.style.setProperty('--sheet-height', typing ? `${vp.height}px` : '100%');
+  document.documentElement.style.setProperty('--sheet-top', typing ? `${vp.offsetTop}px` : '0px');
 }
+window.visualViewport?.addEventListener('resize', fitKeyboard);
+window.visualViewport?.addEventListener('scroll', fitKeyboard);
+document.addEventListener('focusin', fitKeyboard);
+document.addEventListener('focusout', fitKeyboard);
 
 // ================================================================ helpers
 
 function show(id) {
+  cancelDrag();
+  hoverTile = null;
   for (const s of $$('.screen')) s.classList.toggle('hidden', s.id !== id);
+  const panel = id && $(`#${id} .panel`);
+  if (panel) panel.scrollTop = 0;
 }
 
 const visible = (id) => !$(`#${id}`).classList.contains('hidden');
@@ -110,7 +102,7 @@ const fmtTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}
 
 function scoreCardHTML(name, score, color, frac, extra = '') {
   return `<div class="score-card ${extra}" style="--c:${color}">
-    <div class="top"><span class="name">${esc(name)}</span><span class="val">${score}</span></div>
+    <div class="top"><span class="name"><span class="player">${esc(name)}</span></span><span class="val">${score}</span></div>
     <div class="bar"><i style="width:${Math.min(100, frac * 100)}%"></i></div></div>`;
 }
 
@@ -127,8 +119,8 @@ const OPTION_DEFS = {
 function renderOptions(el, keys, values, onPick, locked = false) {
   el.innerHTML = keys.map((k) => {
     const def = OPTION_DEFS[k];
-    const btns = def.items.map(([v, t]) => `<button data-k="${k}" data-v="${v}" class="${String(values[k]) === String(v) ? 'on' : ''}" ${locked ? 'disabled' : ''}>${t}</button>`).join('');
-    return `<div class="opt"><label>${def.label}</label><div class="seg ${locked ? 'locked' : ''}">${btns}</div></div>`;
+    const btns = def.items.map(([v, t]) => `<button data-k="${k}" data-v="${v}" aria-pressed="${String(values[k]) === String(v)}" class="${String(values[k]) === String(v) ? 'on' : ''}" ${locked ? 'disabled' : ''}>${t}</button>`).join('');
+    return `<div class="opt"><label>${def.label}</label><div role="group" aria-label="${def.label}" class="seg ${locked ? 'locked' : ''}">${btns}</div></div>`;
   }).join('');
   el.onclick = (e) => {
     const b = e.target.closest('button[data-k]');
@@ -159,6 +151,7 @@ function renderMapGrid(el, selected, onPick, locked = false) {
     const card = document.createElement('button');
     card.className = `map-card ${m.id === selected ? 'sel' : ''}`;
     card.disabled = locked;
+    card.setAttribute('aria-pressed', m.id === selected);
     card.appendChild(mapPreview(m));
     const name = document.createElement('div');
     name.className = 'mname';
@@ -173,24 +166,22 @@ function renderMapGrid(el, selected, onPick, locked = false) {
 // ============================================================ controllers
 
 /**
- * Battle mode. Works for local games, the AI demo behind the menu and online
+ * Battle mode. Works for local games and online
  * lockstep games (o.net set): then inputs go to the server and ticks are
  * driven by the frames the server broadcasts.
  */
 class BattleController {
   constructor(o) {
     this.o = o;
-    this.demo = !!o.demo;
     this.net = o.net || null;
     this.me = o.me ?? 0;
-    this.interactive = !this.demo && this.me >= 0;
+    this.interactive = this.me >= 0;
     this.board = mapById(o.map).build();
     this.battle = new Battle(this.board, {
       slots: o.slots, difficulty: o.difficulty, timeLimit: o.timeLimit, target: o.target, seed: o.seed,
       events: o.events || 'normal',
     });
     this.sim = this.battle.sim;
-    if (this.demo) this.battle.state = 'running';
     this.slots = this.battle.slots;
     this.ais = this.slots.map((s, p) => (s === 'ai' ? new AIPlayer(this.battle, p, o.difficulty) : null)).filter(Boolean);
     this.colors = this.slots.map((s, p) => (s === 'wild' ? WILD_COLOR : PLAYER_COLORS[p]));
@@ -200,7 +191,7 @@ class BattleController {
       return o.names?.[p] || (p === this.me ? 'Du' : `Spieler ${p + 1}`);
     });
     this.color = this.colors[Math.max(0, this.me)];
-    view.setBoard(this.board, { colors: this.colors, labels: !this.demo });
+    view.setBoard(this.board, { colors: this.colors, labels: true });
     view.resetCamera();
     this.ended = false;
     this.lastCountdown = -1;
@@ -228,7 +219,8 @@ class BattleController {
         toast('Synchronisationsfehler erkannt.', '#c62828', 'x');
       }));
     }
-    if (!this.demo) this.setupHud();
+    this.setupHud();
+    this.lastScores = [];
   }
 
   setupHud() {
@@ -241,17 +233,12 @@ class BattleController {
     $('#wave').classList.add('hidden');
     $('#event').classList.add('hidden');
     $('#hurt').classList.add('hidden');
-    const hint = $('#controls-hint');
-    hint.classList.toggle('hidden', !this.interactive);
-    hint.classList.toggle('touch', touchDevice);
-    hint.innerHTML = touchDevice
-      ? 'Über ein Feld <b>wischen</b> legt einen Pfeil &middot; <b>Tippen</b> dreht ihn'
-      : 'Feld anvisieren + <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> oder Pfeiltasten &middot; Ziehen &middot; Rechtsklick entfernt';
+    showControls(this.interactive);
     const card = (p) => {
       const wild = this.slots[p] === 'wild';
       const kind = this.slots[p] === 'ai' ? icon('robot') : this.slots[p] === 'human' ? icon('bee') : '';
       return `<div class="score-card ${wild ? 'wild' : ''} ${p === this.me ? 'me' : ''}" style="--c:${this.colors[p]}">
-        <div class="top"><span class="name">${kind}${esc(this.names[p])}<span class="flag">${icon('shield')}</span></span><span class="val">0</span></div>
+        <div class="top"><span class="name">${kind}<span class="player">${esc(this.names[p])}</span><span class="flag">${icon('shield')}</span></span><span class="val">0</span></div>
         <div class="bar"><i></i></div></div>`;
     };
     const timer = $('#timer');
@@ -261,7 +248,6 @@ class BattleController {
     const badge = $('#net-badge');
     badge.classList.toggle('hidden', !this.net);
     if (this.net) badge.querySelector('.txt').textContent = `Online · Raum ${this.o.roomCode || ''}`;
-    audio.music(true);
   }
 
   canPlace(x, y) {
@@ -336,26 +322,22 @@ class BattleController {
     const b = this.battle;
     if (b.state === 'running') for (const ai of this.ais) ai.update();
     const evs = b.tick();
-    if (this.demo) {
-      this.handleFeed();
-    } else {
-      if (b.state === 'countdown') {
-        const n = Math.ceil(b.countdown / TICK_RATE);
-        if (n !== this.lastCountdown) {
-          this.lastCountdown = n;
-          this.showCountdown(String(n));
-          audio.countdown(false);
-        }
-      } else if (this.lastCountdown > 0) {
-        this.lastCountdown = 0;
-        this.showCountdown('Los!');
-        audio.countdown(true);
-        setTimeout(() => $('#countdown').classList.add('hidden'), 700);
+    if (b.state === 'countdown') {
+      const n = Math.ceil(b.countdown / TICK_RATE);
+      if (n !== this.lastCountdown) {
+        this.lastCountdown = n;
+        this.showCountdown(String(n));
+        audio.countdown(false);
       }
-      this.handleFeed();
-      this.checkDamage(evs);
-      eventAudio(evs);
+    } else if (this.lastCountdown > 0) {
+      this.lastCountdown = 0;
+      this.showCountdown('Los!');
+      audio.countdown(true);
+      this.countdownTimer = setTimeout(() => $('#countdown').classList.add('hidden'), 700);
     }
+    this.handleFeed();
+    this.checkDamage(evs);
+    eventAudio(evs);
     b.feed.length = 0;
     if (b.state === 'over' && !this.ended) {
       this.ended = true;
@@ -380,14 +362,14 @@ class BattleController {
   handleFeed() {
     for (const f of this.battle.feed) {
       switch (f.kind) {
-        case 'eventStart': if (!this.demo) this.eventStart(f); break;
+        case 'eventStart': this.eventStart(f); break;
         case 'wave': this.eventApply(f); break;
-        case 'eventEnd': if (!this.demo) this.eventEnd(f); break;
+        case 'eventEnd': this.eventEnd(f); break;
         case 'waveEnd':
           if (f.turns) view.turnFlowers(f.turns, 0.8);
-          if (!this.demo) $('#wave').classList.add('hidden');
+          $('#wave').classList.add('hidden');
           break;
-        case 'bonus': if (!this.demo) this.bonus(f); break;
+        case 'bonus': this.bonus(f); break;
         default: break;
       }
     }
@@ -417,6 +399,7 @@ class BattleController {
     this.spin = { t: 0, next: 0 };
     this.revealed = false;
     $('#wave').classList.add('hidden');
+    cancelDrag();
     view.setHover(null);
     view.eventFocus(true);
     audio.eventStart();
@@ -446,7 +429,6 @@ class BattleController {
     } else if (f.id === 'wind' || f.id === 'swirl') {
       audio.whoosh();
     }
-    if (this.demo) return;
     $('#event').classList.add(`fx-${f.id}`, 'applied');
     if (f.id === 'move' && this.me >= 0) {
       const mv = f.moves.find((m) => m.owner === this.me);
@@ -511,7 +493,7 @@ class BattleController {
     this.hurtTimer = setTimeout(() => el.classList.add('hidden'), 1900);
     audio.hurt();
     view.hurtHive(this.me);
-    navigator.vibrate?.([140, 70, 220]);
+    if (!reducedMotion.matches) navigator.vibrate?.(45);
   }
 
   cardHit(p, lost) {
@@ -530,7 +512,6 @@ class BattleController {
   }
 
   frame(dt) {
-    if (this.demo) return;
     const b = this.battle;
     const target = b.cfg.target;
     const scores = this.sim.players.map((p) => p.score);
@@ -538,8 +519,12 @@ class BattleController {
     for (let p = 0; p < 4; p++) if (b.active[p] && (lead < 0 || scores[p] > scores[lead])) lead = p;
     for (let p = 0; p < 4; p++) {
       const card = this.cards[p];
-      card.querySelector('.val').textContent = scores[p];
-      card.querySelector('.bar i').style.width = `${Math.min(100, (scores[p] / target) * 100)}%`;
+      if (this.lastScores[p] !== scores[p]) {
+        this.lastScores[p] = scores[p];
+        card.querySelector('.val').textContent = scores[p];
+        card.querySelector('.bar i').style.width = `${Math.min(100, (scores[p] / target) * 100)}%`;
+        view.updateHiveLabel(p, scores[p], scores[p] / target);
+      }
       card.classList.toggle('leader', p === lead && scores[p] > 0);
       const shield = this.sim.players[p].shieldUntil > this.sim.tickCount;
       card.classList.toggle('shield', shield);
@@ -547,11 +532,13 @@ class BattleController {
         this.shields[p] = shield;
         view.setShield(p, shield);
       }
-      view.updateHiveLabel(p, scores[p], scores[p] / target);
     }
     const secs = b.secondsLeft();
     const timer = $('#timer');
-    timer.textContent = fmtTime(secs);
+    if (this.lastTime !== secs) {
+      timer.textContent = fmtTime(secs);
+      this.lastTime = secs;
+    }
     timer.classList.toggle('hurry', secs <= 10 && b.state === 'running');
 
     if (this.spin) {
@@ -567,7 +554,7 @@ class BattleController {
       const left = (b.wave.until - this.sim.tickCount) / total;
       $('#wave .wave-bar i').style.width = `${Math.max(0, left * 100)}%`;
     }
-    audio.setSwarm(b.state === 'event' ? 0 : this.sim.beeCount);
+    audio.setSwarm(b.state === 'running' ? this.sim.beeCount : 0);
   }
 
   async onOver() {
@@ -624,6 +611,8 @@ class BattleController {
 
   destroy() {
     for (const off of this.offs) off();
+    clearTimeout(this.countdownTimer);
+    $('#countdown').classList.add('hidden');
     clearTimeout(this.hurtTimer);
     $('#event').classList.add('hidden');
     $('#hurt').classList.add('hidden');
@@ -654,11 +643,7 @@ class PuzzleController {
     $('#hurt').classList.add('hidden');
     $('#countdown').classList.add('hidden');
     $('#net-badge').classList.add('hidden');
-    $('#controls-hint').classList.remove('hidden');
-    $('#controls-hint').classList.toggle('touch', touchDevice);
-    $('#controls-hint').innerHTML = touchDevice
-      ? 'Über ein Feld <b>wischen</b> legt einen Pfeil &middot; <b>Tippen</b> dreht ihn'
-      : 'Feld anvisieren + <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> oder Pfeiltasten &middot; Ziehen &middot; Rechtsklick entfernt';
+    showControls(true);
     $('#puzzle-top').classList.remove('hidden');
     $('#puzzle-bar').classList.remove('hidden');
     $('#puzzle-fail').classList.add('hidden');
@@ -669,7 +654,8 @@ class PuzzleController {
   }
 
   updateBar() {
-    const used = this.sim.players[0].arrowCells.map((c) => this.sim.arrows[c].dir);
+    // The camera looks along +X on tall screens, so east points up.
+    const used = this.sim.players[0].arrowCells.map((c) => screenDirection(this.sim.arrows[c].dir));
     const slots = [];
     for (let i = 0; i < this.level.arrows; i++) {
       slots.push(i < used.length
@@ -681,7 +667,7 @@ class PuzzleController {
     $('#pz-start').innerHTML = running
       ? `${icon('stop')} Stopp <kbd>Leertaste</kbd>`
       : `${icon('play')} Start <kbd>Leertaste</kbd>`;
-    $('#pz-clear').disabled = running;
+    $('#pz-clear').disabled = running || !used.length;
   }
 
   canPlace(x, y) {
@@ -811,24 +797,46 @@ let paused = false;
 let acc = 0;
 let resultActions = null;
 
+function showControls(enabled) {
+  const hint = $('#controls-hint');
+  hint.classList.toggle('hidden', !enabled);
+  hint.classList.toggle('touch', touchDevice);
+  hint.innerHTML = touchDevice
+    ? '<b>Wischen</b> legt einen Pfeil.<br><b>Tippen</b> dreht, <b>Halten</b> entfernt.'
+    : 'Ziehen oder <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · Klicken dreht · Rechtsklick entfernt';
+}
+
+// Create the WebGL context on the first game, and stop the render loop in the menus.
+function prepareGame(mode) {
+  audio.ensure();
+  stage.classList.remove('hidden');
+  stage.dataset.mode = mode;
+  if (!view) {
+    view = new View(stage);
+    stage.querySelector('canvas').addEventListener('webglcontextlost', pauseLocal);
+  } else {
+    view.resize();
+  }
+  show(null);
+}
+
 function setController(c) {
   if (ctrl) ctrl.destroy();
   ctrl = c;
+  resultActions = null;
   paused = false;
   acc = 0;
-}
-
-function startDemo() {
-  $('#hud').classList.add('hidden');
-  const m = BATTLE_MAPS[Math.floor(Math.random() * BATTLE_MAPS.length)];
-  setController(new BattleController({
-    map: m.id, demo: true, slots: ['ai', 'ai', 'ai', 'ai'], difficulty: 'normal', timeLimit: 1e6, target: 1e9, events: 'often',
-  }));
+  audio.music(!!c?.battle);
+  $('#toasts').replaceChildren();
+  restartFrameLoop();
+  if (!c) {
+    $('#hud').classList.add('hidden');
+    stage.classList.add('hidden');
+  }
 }
 
 function startBattle() {
-  audio.ensure();
-  show(null);
+  prepareGame('battle');
   const slots = [0, 1, 2, 3].map((p) => (p === 0 ? 'human' : p <= settings.aiCount ? 'ai' : 'wild'));
   setController(new BattleController({
     map: settings.map, slots, difficulty: settings.difficulty, timeLimit: settings.timeLimit, target: settings.target, events: settings.events, me: 0,
@@ -836,14 +844,14 @@ function startBattle() {
 }
 
 function startPuzzle(i) {
-  audio.ensure();
-  show(null);
+  prepareGame('puzzle');
   setController(new PuzzleController(i));
 }
 
 function toMenu() {
+  setController(null);
+  $('#puzzle-count').textContent = solved.size ? `${solved.size} / ${PUZZLES.length} gelöst` : `${PUZZLES.length} Level`;
   show('menu');
-  if (!ctrl || !ctrl.demo) startDemo();
 }
 
 function showResult({ title, sub, table, lost, againLabel, againIcon, onAgain, menuLabel = 'Hauptmenü', onMenu = toMenu }) {
@@ -856,10 +864,11 @@ function showResult({ title, sub, table, lost, againLabel, againIcon, onAgain, m
   $('#result').classList.toggle('lost', lost);
   $('#hud').classList.add('hidden');
   show('result');
+  view.positionWinner();
 }
 
 function togglePause(force) {
-  if (!ctrl || ctrl.demo || !ctrl.interactive) return;
+  if (!ctrl || !ctrl.interactive) return;
   const next = force ?? visible('pause') === false;
   if (ctrl.net) {
     // online the game keeps running; the menu only offers to leave
@@ -873,14 +882,16 @@ function togglePause(force) {
   $('#pause-note').textContent = '';
   $('#quit').innerHTML = `${icon('leave')} Hauptmenü`;
   paused = next;
+  if (ctrl.battle) audio.music(!paused);
+  if (paused) audio.setSwarm(0);
   show(paused ? 'pause' : null);
+  restartFrameLoop();
 }
 
 // ================================================================== menus
 
 for (const b of $$('[data-go]')) {
   b.addEventListener('click', () => {
-    audio.ensure();
     const id = b.dataset.go;
     if (id === 'online') { openOnline(); return; }
     if (id === 'puzzles') buildPuzzleGrid();
@@ -899,13 +910,14 @@ $('#help-bonus').innerHTML = Object.values(BONUSES).map((b) => chip(b.icon, b.na
 // --------------------------------------------------------- about / version
 
 const BUILD = { version: __APP_VERSION__, sha: __BUILD_SHA__, date: new Date(__BUILD_DATE__) };
-$('#menu-ver').textContent = `KING BEE · v${BUILD.version}`;
+
 $('#about-ver').innerHTML = `<span class="tag">v${BUILD.version}</span> Build <code>${esc(BUILD.sha)}</code><br>Stand ${BUILD.date.toLocaleDateString('de-DE')}`;
 $('#about-year').textContent = BUILD.date.getFullYear();
 $('.about-mark').innerHTML = beeMarkSVG();
 
 function gpuName() {
   try {
+    if (!view) return 'Noch nicht gestartet';
     const gl = view.renderer.getContext();
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
@@ -959,13 +971,22 @@ $('#about-close').addEventListener('click', closeAbout);
 $('#about-modal').addEventListener('click', (e) => { if (e.target.id === 'about-modal') closeAbout(); });
 
 function buildPuzzleGrid() {
+  $('#puzzle-progress').textContent = `${solved.size} von ${PUZZLES.length} gelöst`;
+  const next = PUZZLES.findIndex((_, i) => !solved.has(i));
+  const jump = $('#next-level');
+  jump.classList.toggle('hidden', next < 0);
+  if (next >= 0) {
+    jump.querySelector('span').textContent = `${next + 1} · ${PUZZLES[next].name}`;
+    jump.onclick = () => startPuzzle(next);
+  }
   const rows = [];
   for (let i = 0; i < PUZZLES.length; i += 4) rows.push(PUZZLES.slice(i, i + 4).map((lv, k) => [lv, i + k]));
   $('#puzzle-grid').innerHTML = rows.map((row, ri) => `<div class="comb-row ${ri % 2 ? 'off' : ''}">${row.map(([lv, i]) => {
     const unlocked = i === 0 || solved.has(i - 1) || solved.has(i);
     const done = solved.has(i);
-    const badge = done ? icon('crown') : unlocked ? '' : icon('lock');
-    return `<button class="lvl ${done ? 'solved' : ''} ${unlocked ? '' : 'locked'}" data-i="${i}" ${unlocked ? '' : 'disabled'}>
+    const badge = done ? icon('crown') : unlocked ? icon('play') : icon('lock');
+    const label = `${i + 1} · ${lv.name}${done ? ', gelöst' : unlocked ? '' : ', gesperrt'}`;
+    return `<button class="lvl ${done ? 'solved' : ''} ${unlocked ? '' : 'locked'}" data-i="${i}" aria-label="${esc(label)}" ${unlocked ? '' : 'disabled'}>
       <span class="in"><span class="badge">${badge}</span>
       <span class="num">${i + 1}</span><span class="nm">${esc(lv.name)}</span>
       <span class="arr">${icon('arrow').repeat(lv.arrows)}</span></span></button>`;
@@ -985,9 +1006,10 @@ function refreshSetup() {
   });
   const m = mapById(settings.map);
   const mode = settings.aiCount === 0
-    ? `Solo: Fülle deinen Stock mit ${settings.target} Bienen, bevor die Zeit abläuft. Die anderen Stöcke gehören Wildbienen.`
-    : `Gegen ${settings.aiCount} KI-Gegner: Wer zuerst ${settings.target} Bienen hat oder bei Zeitende vorne liegt, gewinnt.`;
-  $('#setup-desc').innerHTML = `<b>${m.name}:</b> ${m.desc}<br>${mode}`;
+    ? `Sammle ${settings.target} Bienen, bevor die Zeit abläuft.`
+    : `Mit ${settings.target} Bienen oder der Führung bei Zeitende gewinnst du.`;
+  $('#setup-options [data-k="difficulty"]').closest('.opt').classList.toggle('hidden', settings.aiCount === 0);
+  $('#setup-desc').innerHTML = `<b>${m.name}:</b> ${m.desc}<span class="mode"><br>${mode}</span>`;
 }
 
 $('#start-battle').addEventListener('click', startBattle);
@@ -1004,8 +1026,11 @@ $('#pz-clear').addEventListener('click', () => ctrl?.secondary?.());
 $('#pz-retry').addEventListener('click', () => ctrl?.primary?.());
 
 function updateMute(m) {
-  $('#mute-btn').innerHTML = icon(m ? 'mute' : 'sound');
-  $('#menu-mute').innerHTML = `${icon(m ? 'mute' : 'sound')} Ton ${m ? 'aus' : 'an'}`;
+  for (const btn of [$('#mute-btn'), $('#menu-mute')]) {
+    btn.innerHTML = icon(m ? 'mute' : 'sound');
+    btn.title = m ? 'Ton einschalten' : 'Ton ausschalten';
+    btn.setAttribute('aria-label', btn.title);
+  }
 }
 updateMute(audio.muted);
 
@@ -1373,7 +1398,7 @@ const amHost = () => !!room && room.seats.some((s) => s.isHost && s.id === net?.
 
 function openRoom() {
   if (!room) { openOnline(); return; }
-  if (!ctrl?.demo) startDemo();
+  setController(null);
   show('room');
   renderRoom();
 }
@@ -1470,8 +1495,7 @@ async function leaveRoomToMenu() {
 }
 
 function startNetBattle(g) {
-  audio.ensure();
-  show(null);
+  prepareGame('battle');
   setController(new BattleController({
     map: g.settings.map,
     slots: g.slots,
@@ -1490,13 +1514,23 @@ function startNetBattle(g) {
 // ================================================================== input
 
 const stage = $('#stage');
+const aim = $('#aim');
+const screenDirection = dir => (dir + (view.portrait ? 3 : 0)) % 4;
 let hoverTile = null;
 let drag = null;
 
-const SWIPE_MIN = 14; // px before a drag counts as a swipe
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 function inputBlocked() {
-  return !ctrl || !ctrl.interactive || paused || ctrl.frozen;
+  return !ctrl?.interactive || paused || visible('pause') || ctrl.frozen;
+}
+
+function cancelDrag(e) {
+  if (!drag || (e?.pointerId != null && drag.id !== e.pointerId)) return;
+  clearTimeout(drag.hold);
+  drag = null;
+  hoverTile = null;
+  stage.classList.remove('holding', 'aiming');
 }
 
 function refreshHover() {
@@ -1516,33 +1550,60 @@ function refreshHover() {
 }
 
 stage.addEventListener('pointermove', (e) => {
-  if (e.pointerType === 'mouse' || !drag) hoverTile = view.pickTile(e.clientX, e.clientY);
-  if (drag && drag.tile) {
-    const dx = e.clientX - drag.x;
-    const dy = e.clientY - drag.y;
-    drag.dir = Math.hypot(dx, dy) > SWIPE_MIN ? view.dirFromScreen(drag.tile, dx, dy) : null;
+  if (!e.isPrimary || inputBlocked()) return;
+  if (e.pointerType === 'mouse') hoverTile = view.pickTile(e.clientX, e.clientY);
+  if (drag?.id !== e.pointerId) return;
+  const dx = e.clientX - drag.x;
+  const dy = e.clientY - drag.y;
+  drag.dir = Math.hypot(dx, dy) > drag.threshold ? view.dirFromScreen(drag.tile, dx, dy) : null;
+  // Show the actual snapped direction above the finger, including after a rotation.
+  if (drag.touch) {
+    const showAim = drag.dir !== null && ctrl.canPlace(drag.tile.x, drag.tile.y);
+    stage.classList.toggle('aiming', showAim);
+    if (showAim) aim.firstElementChild.style.transform = `rotate(${screenDirection(drag.dir) * 90}deg)`;
+  }
+  if (drag.dir !== null) {
+    clearTimeout(drag.hold);
+    stage.classList.remove('holding');
   }
 });
 stage.addEventListener('pointerleave', () => { hoverTile = null; });
 stage.addEventListener('contextmenu', (e) => e.preventDefault());
 stage.addEventListener('pointerdown', (e) => {
+  if (!e.isPrimary || drag || inputBlocked()) return;
   audio.ensure();
-  if (inputBlocked()) return;
   const tile = view.pickTile(e.clientX, e.clientY);
+  if (!tile) return;
   hoverTile = tile;
-  drag = { tile, x: e.clientX, y: e.clientY, button: e.button, dir: null };
+  const touch = e.pointerType !== 'mouse';
+  const threshold = touch ? 10 : 14;
+  drag = { id: e.pointerId, tile, x: e.clientX, y: e.clientY, button: e.button, dir: null, threshold, touch };
   stage.setPointerCapture(e.pointerId);
+  if (!touch) return;
+  stage.style.setProperty('--hold-x', `${e.clientX}px`);
+  stage.style.setProperty('--hold-y', `${e.clientY}px`);
+  aim.style.background = ctrl.color;
+  const cell = ctrl.sim.board.idx(tile.x, tile.y);
+  if (ctrl.sim.arrows[cell]?.owner === ctrl.me && ctrl.canPlace(tile.x, tile.y)) {
+    stage.classList.add('holding');
+    drag.hold = setTimeout(() => {
+      if (!inputBlocked()) ctrl.remove(tile.x, tile.y);
+      cancelDrag();
+    }, 470);
+  }
 });
-stage.addEventListener('pointercancel', () => { drag = null; });
+stage.addEventListener('pointercancel', cancelDrag);
+stage.addEventListener('lostpointercapture', cancelDrag);
 stage.addEventListener('pointerup', (e) => {
   const d = drag;
-  drag = null;
-  if (e.pointerType !== 'mouse') hoverTile = null;
-  if (!d || !d.tile || inputBlocked()) return;
+  if (d?.id !== e.pointerId) return;
+  cancelDrag();
+  if (inputBlocked()) return;
+  if (e.pointerType === 'mouse') hoverTile = view.pickTile(e.clientX, e.clientY);
   if (d.button === 2) { ctrl.remove(d.tile.x, d.tile.y); return; }
   const dx = e.clientX - d.x;
   const dy = e.clientY - d.y;
-  if (Math.hypot(dx, dy) > SWIPE_MIN) ctrl.place(d.tile.x, d.tile.y, view.dirFromScreen(d.tile, dx, dy));
+  if (Math.hypot(dx, dy) > d.threshold) ctrl.place(d.tile.x, d.tile.y, view.dirFromScreen(d.tile, dx, dy));
   else ctrl.tap(d.tile.x, d.tile.y);
 });
 
@@ -1561,7 +1622,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('#about-modal').classList.contains('hidden')) { closeAbout(); return; }
   if (e.key === 'm' || e.key === 'M') { updateMute(audio.toggleMute()); return; }
   if (e.key === 'Escape') { togglePause(); return; }
-  if (!ctrl || ctrl.demo || paused) return;
+  if (!ctrl || paused) return;
   if (e.key in KEY_DIR) {
     e.preventDefault();
     if (!inputBlocked() && hoverTile) {
@@ -1574,24 +1635,42 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'r' || e.key === 'R') { if (ctrl.interactive) ctrl.secondary?.(); }
 });
 
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && ctrl && !ctrl.demo && !ctrl.net && ctrl.interactive && !paused) togglePause(true);
+function pauseLocal() {
+  cancelDrag();
+  if (ctrl?.interactive && !ctrl.net && !paused) togglePause(true);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseLocal(); });
+window.addEventListener('pagehide', pauseLocal);
+window.addEventListener('resize', () => {
+  cancelDrag();
+  // View's resize handler runs after this one.
+  requestAnimationFrame(() => {
+    ctrl?.updateBar?.();
+    if (paused) restartFrameLoop();
+  });
 });
 
 // =================================================================== loop
 
 let last = performance.now();
+let frameId = 0;
+
+function restartFrameLoop() {
+  cancelAnimationFrame(frameId);
+  last = performance.now();
+  if (ctrl) frameId = requestAnimationFrame(frame);
+}
 
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   let alpha = 0;
-  if (ctrl && ctrl.net) {
+  if (ctrl.net) {
     const evs = ctrl.pump(dt);
     if (evs.length) view.onEvents(evs);
     alpha = ctrl.alpha;
     ctrl.frame(dt);
-  } else if (ctrl && !paused) {
+  } else if (!paused) {
     acc += dt;
     let steps = 0;
     while (acc >= DT && steps < 8) {
@@ -1605,12 +1684,11 @@ function frame(now) {
     ctrl.frame(dt);
   }
   refreshHover();
-  view.update(ctrl ? ctrl.sim : null, alpha, paused && !ctrl?.net ? 0 : dt);
-  requestAnimationFrame(frame);
+  view.update(ctrl.sim, alpha, paused ? 0 : dt);
+  if (!paused) frameId = requestAnimationFrame(frame);
 }
 
 toMenu();
-requestAnimationFrame(frame);
 
 // invite links: /?raum=ABCD
 const inviteCode = new URLSearchParams(location.search).get('raum');
@@ -1621,5 +1699,5 @@ if (inviteCode) {
 
 // handy for debugging in the console
 window.kingbee = {
-  view, get ctrl() { return ctrl; }, get net() { return net; }, get room() { return room; }, startPuzzle, startBattle,
+  get view() { return view; }, get ctrl() { return ctrl; }, get net() { return net; }, get room() { return room; }, startPuzzle, startBattle,
 };

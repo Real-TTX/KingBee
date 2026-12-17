@@ -1,6 +1,7 @@
 // Hand-made SVG icon set (24x24, stroke = currentColor). No emojis anywhere.
 
 const P = {
+  info: '<circle cx="12" cy="12" r="9"/><path d="M11 11h1v5m-1.3 0h2.6"/><circle cx="12" cy="7.6" r="1.25" fill="currentColor" stroke="none"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   play: '<path d="M7 4.5l12 7.5-12 7.5z" fill="currentColor"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>',
@@ -58,6 +59,7 @@ export function icon(name, cls = '') {
 export function hydrateIcons(root = document) {
   for (const el of root.querySelectorAll('[data-icon]')) {
     if (el.dataset.iconDone) continue;
+    if (el.title && !el.textContent.trim()) el.setAttribute('aria-label', el.title);
     el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon, el.dataset.iconClass || ''));
     el.dataset.iconDone = '1';
   }

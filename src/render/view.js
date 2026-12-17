@@ -1,14 +1,14 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { UNIT, DX, DY, CELL, N, E, S, W } from '../game/constants.js';
 import {
-  beeGeometry, hornetGeometry, queenGeometry, wingGeometry, wingMaterial,
+  BEE_TINT, beeGeometry, hornetGeometry, queenGeometry, wingGeometry, wingMaterial,
   creatureMaterial, makeHive, makeFlower, arrowGeometry,
 } from './models.js';
 import { Particles } from './particles.js';
 import { Scenery } from './scenery.js';
 
 const MAX_BEES = 480;
-const VARIANT_TINT = { normal: '#ffffff', gold: '#ffe066', pollen: '#ff9ad8' };
 const m4 = new THREE.Matrix4();
 const m4b = new THREE.Matrix4();
 const q = new THREE.Quaternion();
@@ -28,11 +28,27 @@ const lerpAngle = (a, b, t) => {
 };
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const mobile = matchMedia('(pointer: coarse)');
+
+// Only for board-local resources. The swarm and all arrows share other buffers.
+function release(root) {
+  const resources = new Set();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    if (o.isInstancedMesh) o.dispose();
+    resources.add(o.geometry);
+    resources.add(o.material);
+    if (o.material.map) resources.add(o.material.map);
+  });
+  for (const resource of resources) resource.dispose();
+  root.removeFromParent();
+}
+
 export class View {
   constructor(container) {
     this.container = container;
     const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -117,7 +133,8 @@ export class View {
     const sun = new THREE.DirectionalLight('#fff1d0', 2.2);
     sun.position.set(-6, 14, 8);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    const shadowSize = mobile.matches ? 1024 : 2048;
+    sun.shadow.mapSize.set(shadowSize, shadowSize);
     sun.shadow.camera.left = -10;
     sun.shadow.camera.right = 10;
     sun.shadow.camera.top = 10;
@@ -169,7 +186,8 @@ export class View {
   setBoard(board, opts) {
     this.board = board;
     this.opts = opts;
-    this.levelGroup.clear();
+    for (const child of [...this.levelGroup.children]) release(child);
+    this.shake = 0;
     for (const o of this.arrowObjs.values()) o.mesh.removeFromParent();
     this.arrowObjs.clear();
     for (const h of this.hornets.values()) h.group.removeFromParent();
@@ -185,7 +203,7 @@ export class View {
     this.endCinematic();
     for (const d of this.debris) d.mesh.removeFromParent();
     this.debris = [];
-    for (const r of this.rings) r.mesh.removeFromParent();
+    for (const r of this.rings) release(r.mesh);
     this.rings = [];
     this.hiveAnims = [];
     this.flowerAnims = [];
@@ -196,8 +214,8 @@ export class View {
 
     // base tray
     const tray = new THREE.Mesh(
-      new THREE.BoxGeometry(w + 0.7, 0.42, h + 0.7),
-      new THREE.MeshStandardMaterial({ color: '#9b6a35', roughness: 0.8 }),
+      new RoundedBoxGeometry(w + 0.56, 0.42, h + 0.56, 3, 0.16),
+      new THREE.MeshStandardMaterial({ color: '#af6433', roughness: 0.68 }),
     );
     tray.position.y = -0.21;
     tray.receiveShadow = true;
@@ -226,18 +244,18 @@ export class View {
 
     // walls
     const segs = board.wallSegments();
-    const wallGeo = new THREE.BoxGeometry(1.1, 0.34, 0.13);
+    const wallGeo = new RoundedBoxGeometry(1.04, 0.34, 0.13, 1, 0.032);
     wallGeo.translate(0, 0.17, 0);
     const wallMesh = new THREE.InstancedMesh(
       wallGeo,
-      new THREE.MeshStandardMaterial({ color: '#c9822b', roughness: 0.45, metalness: 0.05 }),
+      new THREE.MeshStandardMaterial({ color: '#ae5621', roughness: 0.45, metalness: 0.05 }),
       segs.length,
     );
-    const capGeo = new THREE.BoxGeometry(1.12, 0.05, 0.17);
+    const capGeo = new RoundedBoxGeometry(1.085, 0.07, 0.17, 1, 0.028);
     capGeo.translate(0, 0.36, 0);
     const capMesh = new THREE.InstancedMesh(
       capGeo,
-      new THREE.MeshStandardMaterial({ color: '#f1c463', roughness: 0.35 }),
+      new THREE.MeshStandardMaterial({ color: '#ffbb47', roughness: 0.35 }),
       segs.length,
     );
     const d = new THREE.Object3D();
@@ -299,16 +317,24 @@ export class View {
     const g = c.getContext('2d');
     for (let y = 0; y < board.h; y++) {
       for (let x = 0; x < board.w; x++) {
-        g.fillStyle = (x + y) % 2 ? '#f3d98e' : '#fbe9b4';
+        const shade = (x + y) % 2;
+        const wash = g.createLinearGradient(0, y * T, 0, (y + 1) * T);
+        wash.addColorStop(0, shade ? '#ffe4a2' : '#fff3ce');
+        wash.addColorStop(1, shade ? '#f5cb80' : '#ffe6ad');
+        g.fillStyle = '#d6a461';
         g.fillRect(x * T, y * T, T, T);
+        g.fillStyle = wash;
+        g.beginPath();
+        g.roundRect(x * T + 1, y * T + 1, T - 2, T - 3, 6);
+        g.fill();
       }
     }
     // honeycomb pattern
-    g.strokeStyle = 'rgba(160, 110, 30, 0.10)';
+    g.strokeStyle = 'rgba(187, 113, 15, 0.045)';
     g.lineWidth = 2;
     const r = T / 4;
     const hh = Math.sqrt(3) * r;
-    for (let row = -1; row < c.height / hh + 1; row++) {
+    for (let row = -1; row < c.height * 2 / hh + 1; row++) {
       for (let col = -1; col < c.width / (r * 3) + 1; col++) {
         const cx = col * r * 3 + (row % 2 ? r * 1.5 : 0);
         const cy = row * hh / 2;
@@ -321,11 +347,26 @@ export class View {
         g.stroke();
       }
     }
-    // tile seams
-    g.strokeStyle = 'rgba(140, 90, 20, 0.22)';
-    g.lineWidth = 2;
-    for (let x = 0; x <= board.w; x++) { g.beginPath(); g.moveTo(x * T, 0); g.lineTo(x * T, c.height); g.stroke(); }
-    for (let y = 0; y <= board.h; y++) { g.beginPath(); g.moveTo(0, y * T); g.lineTo(c.width, y * T); g.stroke(); }
+    // Soft contact shadows anchor the flowers and the walls to the tiles.
+    for (const flower of board.spawners) {
+      const cx = (flower.x + .5) * T, cy = (flower.y + .5) * T;
+      const shadow = g.createRadialGradient(cx, cy, 0, cx, cy, T * .57);
+      shadow.addColorStop(0, '#9b53188c');
+      shadow.addColorStop(1, '#a9580c00');
+      g.fillStyle = shadow;
+      g.fillRect(cx - T, cy - T, 2 * T, 2 * T);
+    }
+    g.strokeStyle = '#a3571a25';
+    g.lineWidth = T * .22;
+    g.lineCap = 'round';
+    g.beginPath();
+    for (const { x, y, side } of board.wallSegments()) {
+      const px = x + Number(side === E), py = y + Number(side === S);
+      const horizontal = side === N || side === S;
+      g.moveTo(px * T, py * T);
+      g.lineTo((px + Number(horizontal)) * T, (py + Number(!horizontal)) * T);
+    }
+    g.stroke();
     // holes
     for (const hole of board.holes) {
       const cx = (hole.x + 0.5) * T, cy = (hole.y + 0.5) * T;
@@ -340,7 +381,7 @@ export class View {
     }
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
+    tex.anisotropy = mobile.matches ? 2 : 8;
     return tex;
   }
 
@@ -355,45 +396,69 @@ export class View {
   // ----------------------------------------------------------------- camera
 
   resize() {
-    const w = this.container.clientWidth || window.innerWidth;
-    const h = this.container.clientHeight || window.innerHeight;
-    this.renderer.setSize(w, h);
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    if (!w || !h) return;
+    this.width = w;
+    this.height = h;
+    const r = this.renderer;
+    if (mobile.matches) {
+      // Reallocating a live canvas on rotation can leave WebKit compositing
+      // an empty frame. Keep one bounded buffer, render only the visible area.
+      const side = Math.max(w, h);
+      if (!this.bufferSide) {
+        this.bufferSide = Math.min(1536, Math.ceil(side * window.devicePixelRatio));
+        r.setDrawingBufferSize(this.bufferSide, this.bufferSide, 1);
+        r.setScissorTest(true);
+      }
+      const scale = this.bufferSide / side;
+      const rw = Math.round(w * scale), rh = Math.round(h * scale);
+      r.domElement.style.width = r.domElement.style.height = `${side}px`;
+      r.setViewport(0, this.bufferSide - rh, rw, rh);
+      r.setScissor(0, this.bufferSide - rh, rw, rh);
+    } else {
+      const ratio = Math.min(window.devicePixelRatio, 2, Math.sqrt(3200000 / (w * h)));
+      r.setDrawingBufferSize(w, h, ratio);
+      r.domElement.style.width = r.domElement.style.height = '100%';
+    }
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     if (this.board) this.fitCamera();
   }
 
-  /**
-   * Frame the board. On portrait screens (phones held upright) the camera
-   * looks at the board from the side, so the long edge runs top to bottom and
-   * the tiles get much bigger.
-   */
+  /** Fit the projected near corners and both ends of the board inside the HUD. */
   fitCamera() {
     const { w, h } = this.board;
-    const aspect = this.camera.aspect;
-    this.portrait = aspect < 0.82 && w > h;
+    const style = getComputedStyle(this.container);
+    const [top, right, bottom, left] = ['Top', 'Right', 'Bottom', 'Left'].map(side => parseFloat(style['padding' + side]));
+    const { width, height } = this;
+    const availableW = Math.max(100, width - left - right);
+    const availableH = Math.max(100, height - top - bottom);
+    this.portrait = availableW < availableH && w > h;
     this.camYaw = this.portrait ? Math.PI / 2 : 0;
     this.camBack.set(-Math.sin(this.camYaw), 0, Math.cos(this.camYaw));
-    const across = this.portrait ? h : w; // board extent left-right on screen
-    const depth = this.portrait ? w : h;  // board extent towards the camera
-    const fov = THREE.MathUtils.degToRad(this.camera.fov);
-    const elev = THREE.MathUtils.degToRad(this.portrait ? 62 : 57);
-    const needH = (depth + 2.6) / 2 / Math.tan(fov / 2) * Math.sin(elev) * 1.05;
-    const needW = (across + (this.portrait ? 0.6 : 1.6)) / 2 / Math.tan(fov / 2) / aspect;
-    const dist = Math.max(needH, needW);
-    this.camBase.pos.copy(this.camBack).multiplyScalar(Math.cos(elev) * dist + 0.4);
+    const across = (this.portrait ? h : w) + 0.55;
+    const depth = (this.portrait ? w : h) + 0.75;
+    const elev = THREE.MathUtils.degToRad(this.portrait ? 72 : 60);
+    const focal = height / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
+    const near = depth / 2 * Math.cos(elev);
+    const half = focal * depth / 2 * Math.sin(elev) / availableH;
+    const dist = Math.max(near + focal * across / availableW, half + Math.sqrt(half * half + near * near));
+    const shift = half * availableH * near / (dist * dist - near * near);
+    this.camera.setViewOffset(width, height, (right - left) / 2, (bottom - top) / 2 + shift, width, height);
+    this.camBase.pos.copy(this.camBack).multiplyScalar(Math.cos(elev) * dist);
     this.camBase.pos.y = Math.sin(elev) * dist;
-    this.camBase.look.copy(this.camBack).multiplyScalar(0.55);
-    if (!this.camAnim) {
-      this.camera.position.copy(this.camBase.pos);
-      this.currentLook = this.camBase.look.clone();
-      this.camera.lookAt(this.camBase.look);
+    this.camBase.look.set(0, 0, 0);
+    if (this.cinematic) {
+      this.focusQueen(this.cinematic.hv);
+    } else {
+      this.resetCamera();
     }
   }
 
   /** Slight push-in while an event pauses the game (and back afterwards). */
   eventFocus(on) {
-    if (this.cinematic) return;
+    if (this.cinematic || reducedMotion.matches) return;
     if (on) {
       const pos = this.camBase.pos.clone().lerp(this.camBase.look, this.portrait ? 0.05 : 0.12);
       this.tweenCamera(pos, this.camBase.look, 0.6);
@@ -428,6 +493,7 @@ export class View {
       this.camera.lookAt(this.currentLook);
       if (a.t >= 1 && a.release) this.camAnim = null;
     }
+    if (reducedMotion.matches) this.shake = 0;
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt * 2.5);
       const s = this.shake * 0.12;
@@ -442,7 +508,7 @@ export class View {
 
   pickTile(clientX, clientY) {
     if (!this.board) return null;
-    const rect = this.renderer.domElement.getBoundingClientRect();
+    const rect = this.container.getBoundingClientRect();
     const ndc = new THREE.Vector2(
       ((clientX - rect.left) / rect.width) * 2 - 1,
       -((clientY - rect.top) / rect.height) * 2 + 1,
@@ -585,7 +651,7 @@ export class View {
         const bob = Math.sin(t * 9 + e.id * 1.7) * 0.035;
         this.beeMatrix(p.x, 0.12 + bob, p.z, st.yaw, 1, base);
         this.beeMesh.setMatrixAt(n, base);
-        this.beeMesh.setColorAt(n, tmpCol.set(VARIANT_TINT[e.variant] || '#fff'));
+        this.beeMesh.setColorAt(n, BEE_TINT[e.variant] || BEE_TINT.normal);
         this.writeWings(n, base, Math.sin(t * 55 + e.id) * 0.55 + 0.25);
         n++;
         if (e.variant !== 'normal' && Math.random() < dt * 12) {
@@ -626,7 +692,7 @@ export class View {
       }
       this.beeMatrix(x, y, z, yaw, s, base);
       this.beeMesh.setMatrixAt(n, base);
-      this.beeMesh.setColorAt(n, tmpCol.set(VARIANT_TINT[g.variant] || '#fff'));
+      this.beeMesh.setColorAt(n, BEE_TINT[g.variant] || BEE_TINT.normal);
       this.writeWings(n, base, Math.sin(t * 55 + i) * 0.55);
       n++;
     }
@@ -812,7 +878,7 @@ export class View {
         );
         hv.group.add(hv.shield);
       } else if (!on && hv.shield) {
-        hv.shield.removeFromParent();
+        release(hv.shield);
         hv.shield = null;
       }
     }
@@ -982,7 +1048,7 @@ export class View {
       const r = this.rings[i];
       r.t += dt;
       const k = r.t / r.dur;
-      if (k >= 1) { r.mesh.removeFromParent(); r.mesh.geometry.dispose(); this.rings.splice(i--, 1); continue; }
+      if (k >= 1) { release(r.mesh); this.rings.splice(i--, 1); continue; }
       const sc2 = 0.6 + k * r.size;
       r.mesh.scale.set(sc2, sc2, sc2);
       r.mesh.material.opacity = 1 - k;
@@ -993,8 +1059,7 @@ export class View {
 
   project(pos) {
     v3.copy(pos).project(this.camera);
-    const rect = this.renderer.domElement.getBoundingClientRect();
-    return { x: (v3.x * 0.5 + 0.5) * rect.width, y: (-v3.y * 0.5 + 0.5) * rect.height };
+    return { x: (v3.x * 0.5 + 0.5) * this.width, y: (-v3.y * 0.5 + 0.5) * this.height };
   }
 
   floatText(text, x, y, z, color, big = false) {
@@ -1033,7 +1098,7 @@ export class View {
   }
 
   clearMarkers() {
-    for (const m of this.markers) m.removeFromParent();
+    for (const m of this.markers) release(m);
     this.markers = [];
   }
 
@@ -1044,6 +1109,7 @@ export class View {
     const hv = this.hiveObjs.find((h) => h.owner === owner) || this.hiveObjs[0];
     this.endCinematic();
     const queen = new THREE.Group();
+    queen.rotation.order = 'YXZ';
     const body = new THREE.Mesh(queenGeometry(), creatureMaterial());
     body.castShadow = true;
     const wg = wingGeometry(2.1);
@@ -1069,12 +1135,27 @@ export class View {
     cell.scale.setScalar(0.01);
     this.scene.add(cell);
 
-    const camPos = new THREE.Vector3(hp.x, 2.6, hp.z).addScaledVector(this.camBack, 5.4);
-    const camLook = new THREE.Vector3(hp.x, 1.25, hp.z);
-    this.tweenCamera(camPos, camLook, 1.4);
+    this.focusQueen(hv, 1.4);
     return new Promise((resolve) => {
       this.cinematic = { hv, queen, wingR, wingL, cell, t: 0, resolve, color, done: false, burst: false };
     });
+  }
+
+  focusQueen(hive, duration = .25) {
+    this.camera.clearViewOffset();
+    const hp = hive.group.position;
+    const distance = Math.max(5.4, 3.4 / this.camera.aspect);
+    const pos = new THREE.Vector3(hp.x, 2.6, hp.z).addScaledVector(this.camBack, distance);
+    const look = new THREE.Vector3(hp.x, this.camera.aspect < .85 ? 1 : 1.35, hp.z);
+    this.tweenCamera(pos, look, reducedMotion.matches ? .01 : duration);
+    this.positionWinner();
+  }
+
+  positionWinner() {
+    if (!this.cinematic?.done || !matchMedia('(orientation: landscape) and (max-height: 510px)').matches) return;
+    const { clientWidth: w, clientHeight: h } = this.container;
+    // The result sheet sits in the right half on short displays.
+    this.camera.setViewOffset(w, h, w * .22, 0, w, h);
   }
 
   updateCinematic(dt) {
@@ -1109,20 +1190,21 @@ export class View {
       if (k < 0.4) {
         q2.scale.setScalar(0.3 + (k / 0.4) * 1.0);
         q2.position.set(hp.x, 0.7 + k, hp.z);
-        q2.rotation.y = 0;
+        q2.rotation.y = -this.camYaw;
       } else if (k < 3.2) {
         const s = (k - 0.4) / 2.8;
         const ang = s * Math.PI * 4;
-        const rad = 0.9 * Math.sin(s * Math.PI);
+        const rad = reducedMotion.matches ? 0 : 0.9 * Math.sin(s * Math.PI);
         q2.scale.setScalar(1.3);
         q2.position.set(hp.x + Math.sin(ang) * rad, 1.1 + s * 0.75, hp.z + Math.cos(ang) * rad * 0.6);
-        q2.rotation.y = ang + Math.PI / 2;
+        q2.rotation.y = reducedMotion.matches ? -this.camYaw : ang + Math.PI / 2;
         if (Math.random() < dt * 40) {
           this.particles.emit(q2.position, { count: 1, speed: 0.2, up: 0.2, gravity: 0.5, life: 0.9, color: ['#ffe55c', '#ffffff', c.color], size: 0.9 });
         }
       } else {
         q2.position.set(hp.x, 1.85 + Math.sin(t * 2.5) * 0.08, hp.z);
-        q2.rotation.y = lerpAngle(q2.rotation.y, 0, Math.min(1, dt * 4));
+        q2.rotation.y = lerpAngle(q2.rotation.y, -this.camYaw - .47, Math.min(1, dt * 4));
+        q2.rotation.x = lerpAngle(q2.rotation.x, -.3, Math.min(1, dt * 4));
         q2.scale.setScalar(1.3);
         if (Math.random() < dt * 6) {
           this.particles.emit({ x: hp.x + (Math.random() - 0.5) * 3, y: 3.2, z: hp.z + (Math.random() - 0.5) * 1.5 }, {
@@ -1140,8 +1222,8 @@ export class View {
   endCinematic() {
     const c = this.cinematic;
     if (!c) return;
-    c.queen.removeFromParent();
-    c.cell.removeFromParent();
+    release(c.queen);
+    release(c.cell);
     if (!c.done) c.resolve();
     this.cinematic = null;
   }
@@ -1175,6 +1257,7 @@ export class View {
     this.scenery.update(dt, this.time);
     this.particles.update(dt);
     this.updateCamera(dt);
+    this.camera.updateMatrixWorld();
 
     // labels & floating texts follow the camera projection
     for (const l of this.labels) {

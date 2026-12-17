@@ -55,11 +55,11 @@ reference to the sibling repository, JS copied into `src/matgame`).
 src/
   game/          simulation, battle + waves, AI, puzzles, maps, lockstep (deterministic, no graphics)
   render/        three.js: scene, models, scenery, particles, the queen sequence
-  ui/            SVG logo, icons, map preview, help art
+  ui/            SVG logo, icons, map preview, help art, responsive menu styles
   main.js        menus, online lobby (account/guest, sign-in dialog, server panel + badge in the app), HUD, input, game loop
   net.js         online through the SDK: onlineContext() (connect), createNet() (OnlineTransport → /kingbee/hub), Net (events room/gameStart/frame/desync/playerLeft/closed)
   matgame/       copy of the MatGame JS SDK
-public/img/      cover.png and icon.svg of the portal card (GameInfo.Cover / Icon)
+public/img/      portal cover and icon, landscape and portrait meadow art, iOS home screen icon
 server/KingBee.Module/
   KingBeeModule.cs           IGameModule: GameInfo (id kingbee, protocol 1), services (RoomManager, FrameLoop, SignalR), routes below /kingbee:
                              / (index.html, no-cache; /kingbee → /kingbee/), /{**path} (index.html for extension-less paths), /hub, /api/info; stats for the portal

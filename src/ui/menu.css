@@ -1,0 +1,236 @@
+/* The meadow continues behind sheets. Only the visible orientation loads. */
+#meadow {
+  position: fixed;
+  inset: 0;
+  background: #5bbdc7 url('/img/meadow.webp') 66% 42% / cover no-repeat;
+}
+#menu {
+  padding: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  align-items: flex-start;
+  overflow: hidden;
+}
+.menu-tools {
+  position: absolute;
+  inset: calc(var(--safe-t) + clamp(12px, 3vmin, 32px)) calc(var(--safe-r) + clamp(16px, 3vmin, 32px)) auto calc(var(--safe-l) + clamp(16px, 3vmin, 32px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 1;
+}
+.glass-btn, .pill {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  min-width: 46px;
+  min-height: 46px;
+  background: rgba(25, 50, 45, .47);
+  border-radius: 40px;
+  border: 1px solid #fff9db82;
+  color: #fffef0;
+  box-shadow: inset 0 1px 1px #fffded45, 0 4px 12px #16332524;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  pointer-events: auto;
+  font: 800 17px var(--body);
+}
+.glass-btn { cursor: pointer; transition: background .2s, transform .2s; }
+.glass-btn .ico { width: 23px; height: 23px; }
+.pill { min-height: 32px; font-size: 13px; padding: 0 14px; }
+.guide { padding: 0 24px; margin-top: clamp(16px, 3.2vh, 30px); }
+
+.menu-content {
+  --w: min(38vw, 65vh, 510px);
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  align-items: center;
+  width: var(--w);
+  margin-left: max(calc(var(--safe-l) + 18px), 28vw - var(--w) / 2);
+  animation: panelin .52s cubic-bezier(.2,.8,.25,1);
+}
+.menu-logo { width: 116%; margin: 0 0 clamp(20px, 4.5vh, 50px); }
+.kb-logo {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  font-family: var(--display);
+  font-weight: 400;
+  filter: drop-shadow(0 6px 0 #81360f33) drop-shadow(0 11px 15px #52350240);
+}
+.menu-cards {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(12px, 2.4vh, 22px) clamp(10px, 1.1vw, 16px);
+}
+.mcard {
+  --tile: clamp(40px, calc(var(--w) * .11), 56px);
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  justify-content: center;
+  text-align: left;
+  column-gap: calc(var(--w) * .027);
+  min-height: clamp(71px, calc(var(--w) * .185), 92px);
+  padding: 7px;
+  color: var(--brown);
+  border: 2px solid #fffdf1;
+  background: linear-gradient(#fffef8, #fff2d6);
+  border-radius: clamp(20px, calc(var(--w) * .055), 29px);
+  box-shadow: 0 4px 0 #e9c48e, 0 6px 1px #65381788, 0 12px 24px #30210f40;
+  cursor: pointer;
+  transition: transform .18s cubic-bezier(.2,.8,.4,1), filter .18s;
+}
+.mcard.battle {
+  grid-column: span 2;
+  grid-template-columns: auto 1fr auto;
+  padding-inline: 5.2%;
+  min-height: clamp(82px, calc(var(--w) * .215), 110px);
+  column-gap: calc(var(--w) * .04);
+  background: radial-gradient(ellipse at 38% -60%, #fffbdc88, transparent 70%),
+    linear-gradient(#ffe476, #ffc32a 62%, #ffb415);
+  border-color: #fff1a7;
+  box-shadow: inset 0 2px 0 #fff7c0, inset 0 -3px 4px #ff941870, 0 5px 0 #d7770b, 0 7px 1px #74330b88, 0 13px 24px #30210f45;
+}
+.mc-title {
+  align-self: end;
+  font: 400 clamp(20px, calc(var(--w) * .058), 30px)/1.08 var(--display);
+}
+.battle .mc-title { font-size: clamp(24px, calc(var(--w) * .072), 37px); text-shadow: 0 1px 0 #fff6ae; }
+.mc-sub {
+  align-self: start;
+  margin-top: 3px;
+  font: 800 clamp(12px, calc(var(--w) * .031), 16px)/1.2 var(--body);
+  color: #795439;
+}
+.battle .mc-sub { font-size: clamp(13px, calc(var(--w) * .036), 18px); color: #72400a; }
+.mc-symbol, .go { grid-row: 1 / 3; display: grid; place-items: center; }
+.mc-symbol {
+  width: var(--tile);
+  aspect-ratio: 1;
+  border-radius: 35%;
+  background: linear-gradient(155deg, #35cadd, #0375b7);
+  box-shadow: inset 0 2px 0 #ffffff60, inset 0 -3px 0 #0002, 0 3px 5px #4e291222;
+  color: white;
+}
+.mc-symbol .ico { width: 64%; height: 64%; filter: drop-shadow(0 2px 0 #0002); }
+[data-go="puzzles"] .mc-symbol { background: linear-gradient(155deg, #bc91ed, #8840be); }
+.battle .mc-symbol {
+  width: calc(var(--tile) * 1.2);
+  border-radius: 50%;
+  color: #fff2ae;
+  background: linear-gradient(#844313, #502611);
+  box-shadow: inset 0 3px 4px #32170e77, 0 2px 0 #fff6a6;
+}
+.battle .mc-symbol .ico { stroke-width: 2.4px; }
+.go { grid-column: 3; color: #6b350a; font-size: 23px; }
+.pollen { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.pollen i {
+  position: absolute;
+  bottom: -16px;
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  background: #fffbc9;
+  box-shadow: 0 0 6px 2px #ffc832aa;
+  animation: rise var(--d) linear var(--delay) infinite;
+}
+
+@media (hover: hover) {
+  .mcard:hover { transform: translateY(-4px); filter: brightness(1.05); }
+  .glass-btn:hover { background: #173c36ac; }
+}
+.mcard:active, .glass-btn:active { transform: translateY(2px) scale(.97); transition-duration: .08s; }
+
+@media (min-aspect-ratio: 21/10) {
+  #meadow { background-position: 66% 38%; }
+}
+@media (max-aspect-ratio: 5/4) {
+  #meadow { background-position: 70% 40%; }
+  .menu-content { --w: min(43vw, 460px); margin-left: 4.5vw; }
+}
+@media (max-aspect-ratio: 1/1) {
+  #meadow {
+    background-image: url('/img/meadow-portrait.webp');
+    background-position: center top;
+    background-size: cover;
+  }
+  #menu {
+    align-items: center;
+    padding-top: 37dvh;
+    padding-bottom: var(--safe-b);
+  }
+  .menu-content {
+    --w: min(88vw, 50dvh, 480px);
+    margin-left: 0;
+  }
+  .menu-logo { width: min(103%, 90vw); margin-bottom: clamp(17px, 3.6dvh, 42px); }
+}
+@media (min-aspect-ratio: 3/5) and (max-aspect-ratio: 1/1) {
+  #meadow { background-size: cover; background-position: 50% 22%; }
+  #menu { padding-top: min(46dvh, 70vw); }
+  .menu-content { --w: min(70vw, 44dvh, 460px); }
+}
+@media (min-aspect-ratio: 1/2) and (max-aspect-ratio: 3/5) {
+  #meadow { background-position: 50% 27%; }
+}
+@media (max-height: 700px) and (orientation: portrait), (max-height: 510px), (max-width: 710px) and (orientation: landscape) {
+  .menu-content { --w: min(87vw, 54dvh, 360px); }
+  .menu-logo { margin-bottom: 15px; }
+  .menu-cards { row-gap: 13px; }
+  .mcard { --tile: 34px; min-height: 58px; border-radius: 17px; }
+  .mcard.battle { min-height: 66px; padding-inline: 4%; }
+  .guide { margin-top: 16px; font-size: 15px; min-height: 44px; }
+  .mc-title { font-size: 20px; }
+  .mc-sub { font-size: 11px; }
+  .battle .mc-title { font-size: 23px; }
+  .go { font-size: 17px; }
+}
+@media (orientation: landscape) and (max-height: 650px), (orientation: landscape) and (max-width: 710px) {
+  .menu-content {
+    --w: min(42vw, 85dvh);
+    margin: 0 0 var(--safe-b) max(calc(var(--safe-l) + 12px), 27vw - var(--w) / 2);
+  }
+  .menu-tools { left: auto; gap: 10px; }
+  .menu-logo { width: 100%; margin-bottom: 4dvh; }
+  .mcard { --tile: min(5vw, 42px); min-height: clamp(50px, 15dvh, 75px); }
+  .mcard.battle { min-height: clamp(54px, 18dvh, 90px); }
+  .guide { margin-top: 4dvh; }
+}
+@media (max-width: 350px), (orientation: landscape) and (max-width: 690px), (max-height: 340px) {
+  .mcard.battle { grid-template-columns: auto 1fr; }
+  .mcard:not(.battle) .mc-sub, .go { display: none; }
+  .mcard:not(.battle) .mc-title { grid-row: span 2; align-self: center; }
+  .battle .mc-title { font-size: 20px; }
+  .battle .mc-sub { font-size: 12px; }
+}
+@media (orientation: portrait) and (max-height: 640px) {
+  #menu { padding-top: 39dvh; }
+  .menu-content { --w: min(86vw, 50dvh); }
+  .menu-logo { width: 99%; margin-bottom: 12px; }
+  .mcard.battle { grid-template-columns: auto 1fr; }
+  .go { display: none; }
+  .guide { margin-top: 13px; }
+}
+@media (orientation: portrait) and (max-height: 520px) {
+  .menu-logo { width: 92%; }
+  .menu-cards { row-gap: 10px; }
+  .mcard { min-height: 48px; padding: 4px; }
+  .mcard.battle { min-height: 54px; }
+  .battle .mc-title { font-size: 19px; }
+  .mcard:not(.battle) .mc-sub { display: none; }
+  .mcard:not(.battle) .mc-title { grid-row: span 2; align-self: center; font-size: 17px; }
+}
+@media (orientation: landscape) and (max-height: 345px) {
+  .menu-logo { width: 84%; margin-bottom: 10px; }
+  .menu-cards { row-gap: 10px; }
+  .mcard { padding-block: 4px; }
+  .guide { margin-top: 10px; }
+  .menu-tools .mg-badge { position: absolute; right: 0; top: 50px; }
+}
